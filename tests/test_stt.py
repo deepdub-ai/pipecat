@@ -237,6 +237,128 @@ async def test_error_message_is_reported():
     assert any("401" in f.error and "bad key" in f.error for f in errors)
 
 
+def _numbered(start: int, count: int) -> list[InputAudioRawFrame]:
+    """20 ms frames that each carry their own number, so a missing or repeated one shows."""
+    return [
+        InputAudioRawFrame(audio=bytes([n, 0]) * 320, sample_rate=16000, num_channels=1)
+        for n in range(start, start + count)
+    ]
+
+
+def _numbers(audio: bytes) -> list[int]:
+    return [audio[i] for i in range(0, len(audio), 640)]
+
+
+async def test_utterance_is_resent_after_a_dropped_connection():
+    received: list[bytearray] = []
+
+    async def handler(ws):
+        received.append(bytearray())
+        await ws.recv()
+        async for message in ws:
+            if isinstance(message, bytes):
+                received[-1] += message
+                if len(received) == 1 and len(received[-1]) == 640 * 5:
+                    # Words are showing, but nothing has been finalized.
+                    await ws.send(json.dumps({"tokens": [_token("My number", final=False)]}))
+                    await ws.close(1011, "dropped")
+            elif message == json.dumps({"type": "finalize"}):
+                await ws.send(
+                    json.dumps(
+                        {
+                            "tokens": [
+                                _token("My number is 555 1234.", final=True),
+                                _token("<fin>", final=True),
+                            ]
+                        }
+                    )
+                )
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        down, _ = await run_test(
+            _service(server),
+            frames_to_send=[
+                VADUserStartedSpeakingFrame(),
+                *_numbered(1, 5),
+                SleepFrame(sleep=0.05),
+                *_numbered(6, 5),
+                SleepFrame(sleep=1.5),
+                *_numbered(11, 2),
+                VADUserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.3),
+            ],
+        )
+
+    assert [_numbers(audio) for audio in received] == [list(range(1, 6)), list(range(1, 13))]
+    finals = [f.text for f in down if isinstance(f, TranscriptionFrame)]
+    assert finals == ["My number is 555 1234."]
+
+
+async def test_only_the_unfinished_utterance_is_resent():
+    received: list[bytearray] = []
+
+    async def handler(ws):
+        received.append(bytearray())
+        await ws.recv()
+        async for message in ws:
+            if not isinstance(message, bytes):
+                continue
+            received[-1] += message
+            if len(received) == 1 and len(received[-1]) == 640 * 3:
+                await ws.send(
+                    json.dumps(
+                        {"tokens": [_token("Hello.", final=True), _token("<end>", final=True)]}
+                    )
+                )
+            elif len(received) == 1 and len(received[-1]) == 640 * 5:
+                await ws.close(1011, "dropped")
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        down, _ = await run_test(
+            _service(server),
+            frames_to_send=[
+                *_numbered(1, 3),
+                SleepFrame(sleep=0.2),
+                *_numbered(4, 2),
+                SleepFrame(sleep=1.5),
+            ],
+        )
+
+    assert [_numbers(audio) for audio in received] == [[1, 2, 3, 4, 5], [4, 5]]
+    assert [f.text for f in down if isinstance(f, TranscriptionFrame)] == ["Hello."]
+
+
+async def test_a_rejected_resend_is_not_repeated():
+    received: list[bytearray] = []
+
+    async def handler(ws):
+        received.append(bytearray())
+        await ws.recv()
+        async for message in ws:
+            if not isinstance(message, bytes):
+                continue
+            received[-1] += message
+            if len(received) == 1 and len(received[-1]) == 640 * 5:
+                await ws.send(json.dumps({"tokens": [_token("My number", final=False)]}))
+                await ws.close(1011, "dropped")
+            elif len(received) == 2:
+                await ws.close(1009, "too much")
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        await run_test(
+            _service(server),
+            frames_to_send=[
+                VADUserStartedSpeakingFrame(),
+                *_numbered(1, 5),
+                SleepFrame(sleep=2.5),
+                *_numbered(6, 2),
+                SleepFrame(sleep=0.2),
+            ],
+        )
+
+    assert [_numbers(audio) for audio in received] == [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [6, 7]]
+
+
 async def test_settings_update_reconnects_with_the_new_config():
     async def script(ws, message, captured):
         pass

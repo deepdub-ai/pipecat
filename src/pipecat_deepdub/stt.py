@@ -53,6 +53,12 @@ _FINALIZED_TOKEN = "<fin>"
 _KEEPALIVE_MESSAGE = json.dumps({"type": "keepalive"})
 _FINALIZE_MESSAGE = json.dumps({"type": "finalize"})
 
+# Audio kept to resend after a reconnect: the lead-in before any words, and the most in all.
+# Resending about 40 s made Deepdub hear an extra digit in the next sentence.
+_LEAD_IN_SECS = 2
+_MAX_UTTERANCE_SECS = 20
+_RESEND_BYTES = 16384
+
 DEEPDUB_TTFS_P99 = 0.35
 """P99 seconds from the end of speech to the final transcript, after a finalize."""
 
@@ -159,6 +165,12 @@ class DeepdubSTTService(WebsocketSTTService):
 
         self._receive_task = None
         self._final_tokens: list[dict[str, Any]] = []
+        # Audio since the last endpoint, resent if the connection drops before the next one.
+        self._utterance_audio = bytearray()
+        self._utterance_has_words = False
+        self._resending = False
+        # Set by a resend until Deepdub answers it, so one it rejects isn't repeated.
+        self._resend_unanswered = False
         self._user_turn_open = False
 
     def can_generate_metrics(self) -> bool:
@@ -249,6 +261,12 @@ class DeepdubSTTService(WebsocketSTTService):
         Yields:
             Frame: None, as transcripts arrive via the WebSocket receive task.
         """
+        self._utterance_audio += audio
+        if not self._resending:
+            # Until words arrive this is a lead-in, unless it's what a reconnect will resend.
+            speaking = self._utterance_has_words or not self._is_open()
+            secs = _MAX_UTTERANCE_SECS if speaking else _LEAD_IN_SECS
+            del self._utterance_audio[: -secs * self.sample_rate * 2]
         if self._is_open():
             try:
                 await self._get_websocket().send(audio)
@@ -318,19 +336,38 @@ class DeepdubSTTService(WebsocketSTTService):
         await self._disconnect_websocket()
 
     async def _connect_websocket(self):
+        websocket = None
         try:
             if self._is_open():
                 return
             logger.debug(f"{self}: connecting to {self._url}")
-            self._websocket = await self._websocket_connect(
+            websocket = await self._websocket_connect(
                 self._url, additional_headers={"Authorization": f"Bearer {self._api_key}"}
             )
+            # A new session knows nothing of the old one, so an utterance cut off by a
+            # dropped connection is recognized again from its start.
             self._final_tokens = []
-            await self._websocket.send(json.dumps(self._config_message()))
+            await websocket.send(json.dumps(self._config_message()))
+            if self._resend_unanswered:
+                self._utterance_audio.clear()
+            # Audio keeps arriving meanwhile; it goes out here too, in order, until the
+            # connection is handed over.
+            self._resending = True
+            self._resend_unanswered = bool(self._utterance_audio)
+            sent = 0
+            while sent < len(self._utterance_audio):
+                audio = bytes(self._utterance_audio[sent : sent + _RESEND_BYTES])
+                await websocket.send(audio)
+                sent += len(audio)
+            self._websocket = websocket
             await self._call_event_handler("on_connected")
         except Exception as e:
             self._websocket = None
             await self.push_error(error_msg=f"Unable to connect to Deepdub STT: {e}", exception=e)
+        finally:
+            self._resending = False
+            if websocket is not None and websocket is not self._websocket:
+                websocket.transport.abort()
 
     async def _disconnect_websocket(self):
         try:
@@ -409,6 +446,7 @@ class DeepdubSTTService(WebsocketSTTService):
                 )
                 continue
 
+            self._resend_unanswered = False
             non_final: list[dict[str, Any]] = []
             for token in content.get("tokens") or []:
                 text = token.get("text", "")
@@ -417,6 +455,7 @@ class DeepdubSTTService(WebsocketSTTService):
                     continue
                 is_marker = text in (_END_TOKEN, _FINALIZED_TOKEN)
                 if not is_marker:
+                    self._utterance_has_words = True
                     await self._user_turn_started()
                 if token.get("is_final"):
                     if text == _FINALIZED_TOKEN:
@@ -450,6 +489,8 @@ class DeepdubSTTService(WebsocketSTTService):
 
     async def _end_utterance(self):
         """Push the final transcript at an endpoint, and close the turn it ends."""
+        self._utterance_audio.clear()
+        self._utterance_has_words = False
         if self._final_tokens:
             tokens, self._final_tokens = self._final_tokens, []
             text = "".join(t.get("text", "") for t in tokens).strip()

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `DeepdubSTTService` no longer loses words when its connection drops mid-utterance. It
+  keeps the audio since the last endpoint (up to 20 s) and resends it on reconnect. Words recognized
+  before the drop were discarded, and audio sent while reconnecting was lost.
+
 ## [0.1.1] - 2026-11-26
 
 ### Fixed
