@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The README now says that EU speech-to-text needs `model="chorus"`. The EU endpoint
+  doesn't serve the default `stt-egf` model and closes the connection with "Model not
+  found".
+
 ## [0.1.1] - 2026-11-26
 
 ### Fixed

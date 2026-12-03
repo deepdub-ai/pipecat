@@ -92,7 +92,7 @@ await worker.queue_frame(
 | Parameter | Default | Description |
 |---|---|---|
 | `api_key` | required | Deepdub API key. |
-| `url` | `wss://wsgw.deepdub.ai/transcribe-websocket` | Speech-to-text endpoint. Use `wss://wsgw.eu.deepdub.ai/transcribe-websocket` for the EU. |
+| `url` | `wss://wsgw.deepdub.ai/transcribe-websocket` | Speech-to-text endpoint. Use `wss://wsgw.eu.deepdub.ai/transcribe-websocket` for the EU, and set `model="chorus"`: the EU endpoint doesn't serve `stt-egf`. |
 | `sample_rate` | pipeline rate | Input rate in Hz. |
 | `vad_force_turn_endpoint` | `True` | When `True`, Pipecat's turn strategies end the user's turn and a VAD stop asks Deepdub to finalize the transcript at once. When `False`, Deepdub's endpoint detection ends the turn. |
 | `should_interrupt` | `True` | Whether the user speaking interrupts the bot, when Deepdub detects turns. |
@@ -101,7 +101,7 @@ await worker.queue_frame(
 
 | Setting | Default | Description |
 |---|---|---|
-| `model` | `stt-egf` | Deepdub STT model. |
+| `model` | `stt-egf` | Deepdub STT model. The EU endpoint serves only `chorus`, which writes numbers as words ("five five five") where `stt-egf` writes digits. |
 | `language` | auto | `"en"` or `"he"` (or `Language.EN` / `Language.HE`). Unset, Deepdub detects the language of each utterance. |
 | `language_hints_strict` | Deepdub default (off) | Recognize only `language`, instead of preferring it. |
 | `context_terms` | none | Words and names to recognize reliably, such as product names. |
