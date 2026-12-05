@@ -101,7 +101,7 @@ await worker.queue_frame(
 
 | Setting | Default | Description |
 |---|---|---|
-| `model` | `stt-egf` | Deepdub STT model. |
+| `model` | `chorus` | Deepdub STT model. `chorus` writes numbers as words ("five five five"). `stt-egf` writes digits and is served only by the US endpoint. |
 | `language` | auto | `"en"` or `"he"` (or `Language.EN` / `Language.HE`). Unset, Deepdub detects the language of each utterance. |
 | `language_hints_strict` | Deepdub default (off) | Recognize only `language`, instead of preferring it. |
 | `context_terms` | none | Words and names to recognize reliably, such as product names. |
