@@ -10,10 +10,11 @@ DEFAULT_TTS_URL = "wss://wss.deepdub.ai/ws"
 """US streaming text-to-speech endpoint. The EU endpoint is ``wss://wss.eu.deepdub.ai/ws``."""
 
 DEFAULT_STT_URL = "wss://wsgw.deepdub.ai/transcribe-websocket"
-"""Real-time speech-to-text endpoint (US only)."""
+"""US real-time speech-to-text endpoint. The EU endpoint is
+``wss://wsgw.eu.deepdub.ai/transcribe-websocket``, which serves only the ``chorus`` model."""
 
 DEFAULT_TTS_MODEL = "dd-etts-4.0"
-DEFAULT_STT_MODEL = "stt-egf"
+DEFAULT_STT_MODEL = "chorus"
 
 DEFAULT_VOICE_PROMPT_ID = "b2abb241-ac92-48bf-a890-fec03f43e209"
 """English preset "Call Center Agent (Neutral)". See https://docs.deepdub.ai/voice-presets."""

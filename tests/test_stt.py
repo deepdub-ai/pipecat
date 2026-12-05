@@ -102,7 +102,7 @@ async def test_streams_interim_and_final_transcripts():
 
     assert captured["auth"] == "Bearer dd-test"
     assert captured["configs"][0] == {
-        "model": "stt-egf",
+        "model": "chorus",
         "audio_format": "pcm_s16le",
         "sample_rate": 16000,
         "num_channels": 1,

@@ -115,7 +115,9 @@ class DeepdubSTTService(WebsocketSTTService):
 
         Args:
             api_key: Deepdub API key.
-            url: Speech-to-text endpoint.
+            url: Speech-to-text endpoint. Use
+                ``wss://wsgw.eu.deepdub.ai/transcribe-websocket`` to process audio in the
+                EU. The EU endpoint serves only the default ``chorus`` model.
             sample_rate: Input sample rate in Hz. If None, uses the pipeline's input rate.
             vad_force_turn_endpoint: Turn detection mode. When True (the default),
                 Pipecat's turn strategies decide when the user's turn ends, and a VAD
